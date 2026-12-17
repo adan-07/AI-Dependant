@@ -1,21 +1,73 @@
-<!doctype html><meta charset="utf-8"><title>AI Dependant</title>
-<body style="margin:0;background:#0b1220;color:#eee;font:16px sans-serif">
-<div id="info" style="position:fixed;padding:12px">Loading...</div><canvas id="c"></canvas>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AI Dependant | Mission Control</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{height:100vh;display:grid;grid-template:64px 1fr/1fr 300px;background:#0a0f1c;color:#e6ecf7;font:14px 'Segoe UI',sans-serif;overflow:hidden;user-select:none}
+header{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;padding:0 24px;background:#111a2e;border-bottom:1px solid #22304d}
+h1{font-size:18px;font-weight:600}header small{display:block;color:#8494b3;font-size:12px}
+#status{padding:6px 14px;border-radius:20px;font-weight:600;background:#14304a;color:#5cc0ff}
+#status.done{background:#123b2c;color:#5ee6a0}#status.end{background:#3d2a14;color:#ffb45c}
+nav{position:absolute;left:14px;top:14px;z-index:1;display:flex;gap:6px}
+button{background:#172340;color:#e6ecf7;border:1px solid #2c3d63;border-radius:8px;padding:6px 12px;cursor:pointer}button:hover{background:#22335a}
+.agent{display:grid;grid-template-columns:62px 1fr 84px;gap:8px;align-items:center;font-size:12px;margin-bottom:6px}
+main{position:relative;min-height:0;min-width:0}canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+aside{overflow-y:auto;background:#111a2e;border-left:1px solid #22304d;padding:16px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:#172340;border-radius:10px;padding:12px}.card b{display:block;font-size:24px}
+.card span,h2{color:#8494b3;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.bar{height:6px;background:#22304d;border-radius:3px}.bar i{display:block;height:100%;width:0;background:#5ee6a0;border-radius:3px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px;color:#b8c4dc;font-size:12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+ul{list-style:none;padding:0;flex:none}li{padding:7px 0;border-bottom:1px solid #1d2a47;font-size:13px}li em{color:#5cc0ff;font-style:normal;margin-right:10px}
+</style></head><body>
+<header><div><h1>Unknown World Mission Control<small>Team AI Dependant &middot; Multi-agent 3D exploration</small></h1></div><div id="status">Connecting</div></header>
+<main><nav><button onclick="view(0.7,0.5)">3D view</button><button onclick="view(0,1)">Top view</button><button onclick="trails=!trails">Trails on/off</button></nav><canvas id="c"></canvas></main>
+<aside>
+<div class="cards">
+<div class="card"><span>Found</span><b id="found">-</b></div>
+<div class="card"><span>Step</span><b id="step">-</b></div>
+<div class="card"><span>Active agents</span><b id="active">-</b></div>
+<div class="card"><span>Explored cells</span><b id="explored">-</b></div></div>
+<div class="bar"><i id="progress"></i></div>
+<h2>Agents</h2><div id="agents"></div>
+<h2>Objects found over time</h2><svg id="chart" viewBox="0 0 268 70" style="width:100%;flex:none;background:#0e1628;border-radius:8px"></svg>
+<h2>Legend</h2>
+<div class="legend"><div><i style="background:#5ee6a0"></i>Agent</div><div><i style="background:#ff9a47"></i>Defender</div>
+<div><i style="background:#6b7690"></i>Hidden object</div><div><i style="background:#4db2ff"></i>Found object</div></div>
+<h2>Discovery log</h2><ul id="log"></ul>
+<small style="color:#8494b3;margin-top:auto">Drag to rotate &middot; Scroll to zoom</small>
+</aside>
 <script>
-const c=document.getElementById('c'),g=c.getContext('2d');let turn=0.7,state;
-let tilt=0.5;onmousemove=e=>{if(e.buttons){turn+=e.movementX*0.01;tilt=Math.min(1,Math.max(0,tilt+e.movementY*0.005))}};
-function P(p){const x=p[0]-30,z=p[2]-30,s=Math.min(c.width,c.height)/75,
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),colors=['#5ee6a0','#f4d35e','#c792ff','#5ce1e6'];
+let turn=0.7,tilt=0.5,zoom=1,state,trails=true;
+function view(t,a){turn=t;tilt=a;zoom=1}
+c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+c.onpointermove=e=>{if(e.buttons){turn+=e.movementX*0.01;tilt=Math.min(1,Math.max(0,tilt+e.movementY*0.005))}};
+c.onwheel=e=>zoom=Math.min(2.5,Math.max(0.5,zoom-e.deltaY*0.001));
+function P(p){const x=p[0]-30,z=p[2]-30,s=Math.min(c.clientWidth/90,c.clientHeight/(90*tilt+20*(1.4-tilt)))*zoom,
  a=x*Math.cos(turn)-z*Math.sin(turn),b=x*Math.sin(turn)+z*Math.cos(turn);
- return[c.width/2+a*s,c.height/2+(b*tilt-p[1]*(1.4-tilt))*s]}
-function line(a,b,col){g.strokeStyle=col;g.beginPath();g.moveTo(...P(a));g.lineTo(...P(b));g.stroke()}
-function dot(p,col,r,t){const[x,y]=P(p);line([p[0],0,p[2]],p,'#345');g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillText(t,x+r+3,y)}
-function draw(){c.width=innerWidth;c.height=innerHeight;if(!state)return;
- for(let i=0;i<=60;i+=10){line([i,0,0],[i,0,60],'#234');line([0,0,i],[60,0,i],'#234')}
- for(const o of state.obstacles){const k=[];for(let i=0;i<8;i++)k.push([0,1,2].map(d=>o.center[d]+((i>>d&1)?.5:-.5)*o.size[d]));
-  for(let i=0;i<8;i++)for(let d=0;d<3;d++)if(!(i>>d&1))line(k[i],k[i|1<<d],'#789')}
- state.beacons.forEach((p,i)=>dot(p,state.found.includes(i)?'#4af':'#fd6',7,state.found.includes(i)?'Found':'Beacon'));
- state.defenders.forEach(p=>dot(p,'#f94',10,'Defender'));
- state.agents.forEach((a,i)=>dot(a.p,a.dead?'#f56':'#6e9',9,'Agent '+(i+1)));
- info.textContent=`AI Dependant | Step ${state.tick} | Found ${state.found.length}/${state.beacons.length} | (mouse drag se ghumayein)`}
-setInterval(async()=>{try{state=await(await fetch('/state')).json()}catch(e){}draw()},150);
-</script>
+ return[c.clientWidth/2+a*s,c.clientHeight/2+(b*tilt-(p[1]-6)*(1.4-tilt))*s]}
+function path(pts,col,fill){g.beginPath();pts.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));
+ if(fill){g.fillStyle=fill;g.fill()}g.strokeStyle=col;g.stroke()}
+function dot(p,col,r,label){const[x,y]=P(p);path([[p[0],0,p[2]],p],col+'55');
+ g.fillStyle=col+'33';g.beginPath();g.arc(x,y,r*1.9,0,7);g.fill();g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillText(label,x+r+6,y+4)}
+function draw(){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;g.scale(d,d);if(!state)return;g.font='12px Segoe UI,sans-serif';
+ path([[0,0,0],[60,0,0],[60,0,60],[0,0,60],[0,0,0]],'#33466b','#0e1628');
+ for(let i=10;i<60;i+=10){path([[i,0,0],[i,0,60]],'#1c2946');path([[0,0,i],[60,0,i]],'#1c2946')}
+ for(const o of state.obstacles){const k=[];for(let i=0;i<8;i++)k.push([0,1,2].map(a=>o.center[a]+((i>>a&1)?.5:-.5)*o.size[a]));
+  for(const f of [[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]])path([...f,f[0]].map(i=>k[i]),'#5b6f99','rgba(91,111,153,.10)')}
+ if(trails)state.agents.forEach((a,i)=>{for(let k=1;k<a.path.length;k++)path([a.path[k-1],a.path[k]],colors[i%4]+Math.round(30+190*k/a.path.length).toString(16).padStart(2,'0'))});
+ state.beacons.forEach((p,i)=>{const f=state.found.includes(i);dot(p,f?'#4db2ff':'#6b7690',6,'Object '+(i+1)+(state.moving[i]?' (moving)':''))});
+ state.defenders.forEach(p=>dot(p,'#ff9a47',8,'Defender'));
+ state.agents.forEach((a,i)=>dot(a.p,a.dead?'#ff5d6c':colors[i%4],8,'Agent '+(i+1)+(a.dead?' (lost)':'')))}
+function panel(){const n=state.beacons.length,f=state.found.length,alive=state.agents.filter(a=>!a.dead).length;
+ $('found').textContent=f+'/'+n;$('step').textContent=state.tick;$('active').textContent=alive+'/'+state.agents.length;
+ $('explored').textContent=state.explored;$('progress').style.width=(n?f/n*100:0)+'%';
+ const over=state.tick>=state.max_steps||(state.agents.length&&!alive),s=$('status');
+ s.textContent=n&&f==n?'Mission complete in '+state.tick+' steps':over?'Run finished':'Exploring';s.className=n&&f==n?'done':over?'end':'';
+ $('agents').innerHTML=state.agents.map((a,i)=>`<div class="agent"><span style="color:${a.dead?'#ff5d6c':colors[i%4]}">Agent ${i+1}</span><div class="bar"><i style="width:${a.battery}%;background:${colors[i%4]}"></i></div><span>${a.dead?'lost':Math.round(a.battery)+'% battery'}</span></div>`).join('');
+ const max=Math.max(state.tick,1),pts=['4,66'];state.events.forEach((e,k)=>{const x=4+260*e.step/max;pts.push(x+','+(66-60*k/n),x+','+(66-60*(k+1)/n))});pts.push('264,'+(66-60*f/n));
+ $('chart').innerHTML=`<polyline points="${pts.join(' ')}" fill="none" stroke="#5ee6a0" stroke-width="2"/>`;
+ $('log').innerHTML=state.events.slice().reverse().map(e=>'<li><em>Step '+e.step+'</em>'+e.text+'</li>').join('')}
+async function poll(){try{state=await(await fetch('/state')).json();panel()}catch(e){}}
+setInterval(poll,100);(function loop(){draw();requestAnimationFrame(loop)})();
+</script></body></html>

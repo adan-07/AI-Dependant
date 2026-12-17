@@ -1,7 +1,7 @@
-"""Sab hisse yahan jurte hain.
-  python run.py                 hamari simulation, 3D view ke saath
-  python run.py --experiments   10 alag maps, results.csv banata hai
-  python run.py --mode oracle   sir ka official run (soch samajh kar!)
+"""All parts are connected here.
+  python run.py                 our simulation with 3D view
+  python run.py --experiments   10 random maps, writes results.csv
+  python run.py --mode oracle   official instructor run (be careful!)
 """
 import argparse
 import csv
@@ -16,21 +16,24 @@ from agents.teamwork import Team
 from simulation.world import Simulation
 from simulation import viewer
 
-STEP = 4.0  # aik step mein agent kitna chalta hai
+STEP = 4.0  # distance an agent moves in one step
 
 
 def play(world, max_steps, delay=0.0):
     agents = world.register_agents(3)
     ids = [a.agent_id for a in agents]
     obs = {o.agent_id: o for o in world.step(observe_agent_ids=ids).observations}
-    shared = Tracker()  # teeno agents ke signals aik jagah jama hote hain
+    shared = Tracker()  # all agents share their sensor signals
     trackers = {i: shared for i in ids}
     found_steps = []
     team = Team(obs[ids[0]].world_dimensions)
-    obstacles = {}  # sab agents ka mushtarka naqsha
+    obstacles = {}  # map shared by all agents
     reported = []
 
     for _ in range(max_steps):
+        # stop early when the world can confirm every object is found
+        if getattr(world, "all_found", lambda: False)():
+            break
         actions = []
         for agent_id in ids:
             o = obs[agent_id]
@@ -47,7 +50,7 @@ def play(world, max_steps, delay=0.0):
                 reply = world.report_discovery(agent_id, guess)
                 if reply.get("accepted"):
                     found_steps.append(o.timestamp)
-                    print(f"Step {o.timestamp}: cheez mil gayi", [round(v, 1) for v in guess])
+                    print(f"Step {o.timestamp}: object found", [round(v, 1) for v in guess])
                 tracker.mark_reported(guess)
                 guess = None
             goal = team.escape(o.own_position, o.threat_signals)
@@ -55,7 +58,7 @@ def play(world, max_steps, delay=0.0):
                 best = max(o.sensor_readings, key=lambda r: r.signal_strength)
                 d = best.estimated_direction
                 if not any(tracker._ray_distance(o.own_position, d, p) < 3 for p in reported):
-                    # thora side se jao taake signal do zaviyon se mile
+                    # move slightly sideways to see the signal from two angles
                     side = (-d[2], 0, d[0])
                     goal = guess or tuple(
                         min(o.world_dimensions[i], max(0, o.own_position[i] + d[i] * 5 + side[i] * 3))
@@ -84,7 +87,7 @@ def main():
     if args.mode == "oracle":
         c = load_config("config.yaml")
         if c.api_key.startswith("replace-with"):
-            raise SystemExit("Pehle config.yaml mein sir ki details likhein.")
+            raise SystemExit("Fill in config.yaml with the instructor's details first.")
         try:
             with OracleClient(c.base_url, c.team_id, c.api_key, c.timeout) as oracle:
                 while True:
@@ -107,7 +110,7 @@ def main():
             writer = csv.DictWriter(f, fieldnames=rows[0])
             writer.writeheader()
             writer.writerows(rows)
-        print(f"Total mili: {sum(r['found'] for r in rows)}/{sum(r['total'] for r in rows)}, "
+        print(f"Total found: {sum(r['found'] for r in rows)}/{sum(r['total'] for r in rows)}, "
               f"agents lost: {sum(r['agents_lost'] for r in rows)}/30")
     else:
         sim = Simulation(args.seed)
@@ -115,7 +118,7 @@ def main():
         viewer.start(sim)
         time.sleep(1.5)
         print(play(sim, sim.max_steps, delay=0.05))
-        input("Band karne ke liye Enter dabayein...")
+        input("Press Enter to close...")
 
 
 if __name__ == "__main__":

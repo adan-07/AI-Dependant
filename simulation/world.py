@@ -1,4 +1,4 @@
-"""Adan: hamari apni 3D simulation. Har seed par naya random map."""
+"""Adan: our own 3D simulation. Each seed gives a new random map."""
 import math
 import random
 
@@ -18,6 +18,7 @@ class Simulation:
         self.rng = random.Random(self.seed)
         self.tick = 0
         self.agents, self.found, self.visited = {}, set(), set()
+        self.events = []
         self.obstacles = []
         for _ in range(6):
             x, _, z = self._point()
@@ -27,7 +28,7 @@ class Simulation:
         while len(self.beacons) < 5:
             p = self._point()
             if not self._inside(p):
-                # aakhri do cheezein hilti hain
+                # the last two objects move
                 speed = 0.15 if len(self.beacons) >= 3 else 0.0
                 angle = self.rng.uniform(0, math.tau)
                 self.beacons.append({"p": p, "v": [speed * math.cos(angle), 0, speed * math.sin(angle)]})
@@ -39,7 +40,7 @@ class Simulation:
 
     def register_agents(self, count):
         for n in range(count):
-            self.agents[f"agent-{n + 1}"] = {"p": (1.0 + n * 3, 2.0, 1.0), "battery": 100.0, "dead": False}
+            self.agents[f"agent-{n + 1}"] = {"p": (1.0 + n * 3, 2.0, 1.0), "battery": 100.0, "dead": False, "path": [(1.0 + n * 3, 2.0, 1.0)]}
         return tuple(Agent(a) for a in self.agents)
 
     def _signal(self, cls, position, target, reach, noise):
@@ -75,6 +76,7 @@ class Simulation:
                 continue
             a["battery"] -= math.dist(a["p"], action.position) * 0.015
             a["p"] = tuple(action.position)
+            a["path"].append(a["p"])
             self.visited.add(tuple(int(v // 10) for v in a["p"]))
             a["dead"] = any(math.dist(a["p"], d) <= 2.5 for d in self.defenders)
         return StepResult((), tuple(self._observe(i) for i in observe_agent_ids))
@@ -83,8 +85,13 @@ class Simulation:
         for n, b in enumerate(self.beacons):
             if n not in self.found and math.dist(estimate, b["p"]) <= 3:
                 self.found.add(n)
+                who = agent_id.replace("agent-", "Agent ")
+                self.events.append({"step": self.tick, "text": f"{who} found object {n + 1}"})
                 return {"accepted": True}
         return {"accepted": False}
+
+    def all_found(self):
+        return len(self.found) == len(self.beacons)
 
     def finish(self):
         return {
@@ -95,8 +102,10 @@ class Simulation:
 
     def viewer_state(self):
         return {
-            "tick": getattr(self, "tick", 0), "found": list(self.found),
+            "tick": getattr(self, "tick", 0), "found": list(self.found), "max_steps": self.max_steps,
+            "events": self.events, "explored": len(self.visited),
+            "moving": [any(b["v"]) for b in self.beacons],
             "obstacles": self.obstacles, "defenders": self.defenders,
             "beacons": [b["p"] for b in self.beacons],
-            "agents": [{"p": a["p"], "dead": a["dead"]} for a in list(self.agents.values())],
+            "agents": [{"p": a["p"], "dead": a["dead"], "battery": a["battery"], "path": a["path"][-25:]} for a in list(self.agents.values())],
         }

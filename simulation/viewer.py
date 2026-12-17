@@ -1,4 +1,4 @@
-"""Browser mein live 3D view."""
+"""Live 3D view in the browser."""
 import json
 import threading
 import webbrowser
