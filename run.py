@@ -11,7 +11,7 @@ from abdullah_unknown_world import Action, OracleClient, OracleError
 from abdullah_unknown_world.config import load_config
 
 from agents.movement import next_position
-from agents.sensors import Tracker
+from agents.sensors import Tracker, reliable_threats
 from agents.teamwork import Team
 from simulation.world import Simulation
 from simulation import viewer
@@ -53,7 +53,7 @@ def play(world, max_steps, delay=0.0):
                     print(f"Step {o.timestamp}: object found", [round(v, 1) for v in guess])
                 tracker.mark_reported(guess)
                 guess = None
-            goal = team.escape(o.own_position, o.threat_signals)
+            goal = team.escape(o.own_position, reliable_threats(o))
             if goal is None and o.sensor_readings:
                 best = max(o.sensor_readings, key=lambda r: r.signal_strength)
                 d = best.estimated_direction
