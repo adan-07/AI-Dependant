@@ -7,7 +7,9 @@ import argparse
 import csv
 import time
 
-from abdullah_unknown_world import Action, OracleClient, OracleError, OracleRequestError
+from abdullah_unknown_world import (
+    Action, OracleClient, OracleConnectionError, OracleError, OracleRequestError, OracleTimeoutError,
+)
 from abdullah_unknown_world.config import load_config
 
 from agents.movement import next_position
@@ -17,12 +19,25 @@ from simulation.world import Simulation
 from simulation import viewer
 
 STEP = 4.0  # distance an agent moves in one step
+NETWORK_ERRORS = (OracleConnectionError, OracleTimeoutError)
+
+
+def retry(call, *args, **kwargs):
+    """Repeat a network call while the connection is down (up to about 10 minutes)."""
+    for attempt in range(1, 121):
+        try:
+            return call(*args, **kwargs)
+        except NETWORK_ERRORS as error:
+            if attempt == 120:
+                raise
+            print(f"Connection problem ({error}). Retrying in 5 seconds... ({attempt}/120)")
+            time.sleep(5)
 
 
 def play(world, max_steps, delay=0.0):
-    agents = world.register_agents(3)
+    agents = retry(world.register_agents, 3)
     ids = [a.agent_id for a in agents]
-    obs = {o.agent_id: o for o in world.step(observe_agent_ids=ids).observations}
+    obs = {o.agent_id: o for o in retry(world.step, observe_agent_ids=ids).observations}
     shared = Tracker()  # all agents share their sensor signals
     trackers = {i: shared for i in ids}
     found_steps = []
@@ -32,10 +47,21 @@ def play(world, max_steps, delay=0.0):
     step = STEP  # shrinks automatically if the Oracle rejects a move as too long
     rejected = 0
 
-    for _ in range(max_steps):
+    started = time.time()
+    for turn in range(max_steps):
         # stop early when the world can confirm every object is found
         if getattr(world, "all_found", lambda: False)():
             break
+        if turn % 10 == 0 and hasattr(world, "status"):
+            # public Oracle status: one cheap request every 10 steps
+            status = retry(world.status)
+            print(
+                f"Step {turn}/{max_steps} | found {status['discovered_count']}/{status['total_beacons']} "
+                f"| active agents {status['active_agents']} | {(time.time() - started) / 60:.0f} min"
+            )
+            if status["total_beacons"] and status["discovered_count"] >= status["total_beacons"]:
+                print("All objects found. Finishing the run.")
+                break
         actions = []
         for agent_id in ids:
             o = obs[agent_id]
@@ -49,7 +75,7 @@ def play(world, max_steps, delay=0.0):
             tracker.add(o.own_position, o.sensor_readings, o.timestamp)
             guess = tracker.estimate()
             if guess and all(0 <= guess[i] <= o.world_dimensions[i] for i in range(3)):
-                reply = world.report_discovery(agent_id, guess)
+                reply = retry(world.report_discovery, agent_id, guess)
                 if reply.get("accepted"):
                     found_steps.append(o.timestamp)
                     print(f"Step {o.timestamp}: object found", [round(v, 1) for v in guess])
@@ -81,11 +107,17 @@ def play(world, max_steps, delay=0.0):
             print(f"Move rejected ({error}). Step size is now {step:.1f}")
             if rejected > 12:
                 raise
-            obs.update((o.agent_id, o) for o in world.step(observe_agent_ids=ids).observations)
+            obs.update((o.agent_id, o) for o in retry(world.step, observe_agent_ids=ids).observations)
+            continue
+        except NETWORK_ERRORS as error:
+            # The connection dropped. We do not know if the move arrived, so wait,
+            # re-read the real positions from the Oracle and carry on from there.
+            print(f"Connection lost ({error}). Waiting for it to come back...")
+            obs.update((o.agent_id, o) for o in retry(world.step, observe_agent_ids=ids).observations)
             continue
         obs.update((o.agent_id, o) for o in result.observations)
         time.sleep(delay)
-    summary = dict(world.finish())
+    summary = dict(retry(world.finish))
     summary["last_find_step"] = max(found_steps, default=0)
     return summary
 
