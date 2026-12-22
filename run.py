@@ -7,7 +7,7 @@ import argparse
 import csv
 import time
 
-from abdullah_unknown_world import Action, OracleClient, OracleError
+from abdullah_unknown_world import Action, OracleClient, OracleError, OracleRequestError
 from abdullah_unknown_world.config import load_config
 
 from agents.movement import next_position
@@ -29,6 +29,8 @@ def play(world, max_steps, delay=0.0):
     team = Team(obs[ids[0]].world_dimensions)
     obstacles = {}  # map shared by all agents
     reported = []
+    step = STEP  # shrinks automatically if the Oracle rejects a move as too long
+    rejected = 0
 
     for _ in range(max_steps):
         # stop early when the world can confirm every object is found
@@ -65,11 +67,22 @@ def play(world, max_steps, delay=0.0):
                         for i in range(3)
                     )
             goal = goal or team.goal(agent_id, o.own_position, walls)
-            position = next_position(o.own_position, goal, walls, o.world_dimensions, STEP)
+            position = next_position(o.own_position, goal, walls, o.world_dimensions, step)
             actions.append(Action(agent_id, position, o.timestamp + 1))
         if not actions:
             break
-        result = world.step(actions, observe_agent_ids=[a.agent_id for a in actions])
+        try:
+            result = world.step(actions, observe_agent_ids=[a.agent_id for a in actions])
+        except OracleRequestError as error:
+            # Most likely the step was too long. Use shorter steps, refresh the
+            # observations (the world may already have moved) and try again.
+            rejected += 1
+            step = max(1.0, step * 0.6)
+            print(f"Move rejected ({error}). Step size is now {step:.1f}")
+            if rejected > 12:
+                raise
+            obs.update((o.agent_id, o) for o in world.step(observe_agent_ids=ids).observations)
+            continue
         obs.update((o.agent_id, o) for o in result.observations)
         time.sleep(delay)
     summary = dict(world.finish())
