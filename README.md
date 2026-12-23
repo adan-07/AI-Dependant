@@ -44,7 +44,7 @@ Put the instructor's URL, team ID and key into `config.yaml`:
 base_url: <oracle url>
 team_id: <team id>
 api_key: <team key>
-timeout: 10.0
+timeout: 60.0
 ```
 
 `config.yaml` is listed in `.gitignore`. **Never commit credentials.**
@@ -98,11 +98,20 @@ Development history on the 30 maps:
 
 Final system: 150 of 150 objects found, 0 agents lost, 821 steps in total over 30 maps. On noisy signals (25% of readings missing, a false signal in 30% of steps) it still found 148 of 150 with 0 agents lost.
 
-**Oracle results (official campaign):** *(to be filled in after the official run)*
+**Oracle results (official campaign, Easy level):**
+
+| Item | Result |
+| --- | --- |
+| Beacons found | 7 of 8 (87.5%) |
+| Steps used | 500 of 500 |
+| Agents destroyed | 0 of 3 |
+| Step of the last find | 453 |
+
+The official server was slow (about 20 to 40 seconds per step), so one run took more than four hours. `run.py` retries when the network fails and makes the step shorter if the server refuses a step. Only the Easy level was finished in full.
 
 ## Limitations and future work
 
-- Results are measured in our own simulator, which is simpler than the Oracle. Oracle performance may be lower.
+- Most results are measured in our own simulator, which is simpler than the Oracle. On the Oracle we finished only the Easy level (7 of 8). Harder levels were not tested.
 - The step size (`STEP` in `run.py`) is tuned for our simulation and may need lowering for the Oracle.
 - Coordination is rule-based. Learning-based exploration (for example reinforcement learning) is a possible improvement.
 - Moving objects are handled only by down-weighting old signals; we do not track their velocity.
