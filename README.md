@@ -126,9 +126,7 @@ AI assistant used: Claude (Anthropic).
 
 ## Individual contributions
 
-
-
 - **Adan:** I set up the project and the GitHub repo and joined the three parts (movement, teamwork and sensing) into one program. I built our test world and the 3D dashboard, and wrote run.py, which also talks to the official Oracle server. I tested each new version on 30 maps and kept only the changes that gave a better score. On the official Easy run I found 7 of 8 beacons with 0 agents lost. I also wrote the README and this report.
-- **Hamna Asif:**
+- **Hamna Asif:** I made the movement part with help from Claude. It uses A* search to find a path around blocks and keeps a safe gap from them. It also smooths the path, so the agent can skip extra turns. With Claude, I tested changing the safe gap from 0.6 to 3.0 on 15 small maps. The agent still reached every goal, but the average trip grew a little, from about 65 to 66 steps.
 - **Umme Hani:**
-- **Aman Fatima:**
+- **Aman Fatima:** I made the teamwork part with help from Claude. It gives each agent its own strip of the map and picks the next checkpoint to visit. It also moves an agent away when a defender is close. With Claude, I tested changing the own-strip penalty from 3 to 30 in a small test without blocks. Visiting all checkpoints became slower, about 226 turns instead of 200.
