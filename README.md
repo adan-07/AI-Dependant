@@ -126,9 +126,9 @@ AI assistant used: Claude (Anthropic).
 
 ## Individual contributions
 
-*(Each member adds 3 to 5 lines in their own words: what the module does, what they changed, what result they saw.)*
 
-- **Adan:**
+
+- **Adan:** I set up the project and the GitHub repo and joined the three parts (movement, teamwork and sensing) into one program. I built our test world and the 3D dashboard, and wrote run.py, which also talks to the official Oracle server. I tested each new version on 30 maps and kept only the changes that gave a better score. On the official Easy run I found 7 of 8 beacons with 0 agents lost. I also wrote the README and this report.
 - **Hamna Asif:**
 - **Umme Hani:**
 - **Aman Fatima:**
